@@ -14,6 +14,15 @@ export interface Section {
   sectionOrder: number;
   createdAt: string;
   updatedAt: string;
+  /** Only sent when asked for (Course Preview). */
+  subSections?: SubSection[] | null;
+}
+
+/** Mirrors SectionDto.SubSection on the backend. */
+export interface SubSection {
+  id: number;
+  name: string;
+  type: 'EBOOK' | 'MULTIMEDIA' | 'QUIZ';
 }
 
 /** Mirrors SectionDto.SectionRequest (Add Section / Edit Section body). */
@@ -61,9 +70,9 @@ export class SectionManagementService {
     return `${environment.apiBaseUrl}/api/courses/${courseId}/sections`;
   }
 
-  getSections(courseId: number): Observable<Section[]> {
+  getSections(courseId: number, withSubSections = false): Observable<Section[]> {
     return this.http
-      .get<ApiResponse<Section[]>>(this.url(courseId))
+      .get<ApiResponse<Section[]>>(this.url(courseId), { params: { withSubSections } })
       .pipe(map(res => res.data), catchError(this.handleError));
   }
 

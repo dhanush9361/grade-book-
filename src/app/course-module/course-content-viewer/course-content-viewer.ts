@@ -16,10 +16,11 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, Router } from '@angular/router';
-import { EMPTY, forkJoin, of, timer } from 'rxjs';
+import { EMPTY, Subscription, forkJoin, of, timer } from 'rxjs';
 import { catchError, filter, switchMap } from 'rxjs/operators';
 
-import { Section, SectionManagementService } from '../../services/Section management.service';
+
+import { Section, SectionManagementService } from '../../services/Section-management.service';
 import { MultimediaManagementService } from '../../services/multimedia-management.service';
 import { EbookManagementService } from '../../services/ebook-management.service';
 import { CourseProgress, SectionProgressService } from '../../services/section-progress.service';
@@ -36,6 +37,7 @@ import { EbookSummary } from '../ebook/ebook-api.model';
 import { Section as EbookPage } from '../ebook/models';
 import { EbookReader } from '../ebook/ebook-reader/ebook-reader';
 import { activityOrderKey, applyActivityOrder, readActivityOrder } from '../activity-order';
+import { QuickNotes } from '../quick-notes/quick-notes';
 
 type ViewMode = 'desktop' | 'tablet' | 'mobile';
 type TabKind = 'Ebook' | 'Multimedia' | 'Question Bank';
@@ -68,7 +70,7 @@ const OFFICE_EXTENSIONS: ReadonlySet<string> = new Set(['docx', 'pptx', 'xlsx'])
 
 @Component({
   selector: 'app-course-content-viewer',
-  imports: [QuizAttemptPage, EbookReader],
+  imports: [QuizAttemptPage, EbookReader, QuickNotes], 
   host: { class: 'block' },
   templateUrl: './course-content-viewer.html',
   styleUrl: './course-content-viewer.css',
@@ -312,6 +314,7 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
   ngOnInit(): void {
     this.courseId = Number(this.route.snapshot.paramMap.get('courseId'));
     this.selectedSectionId.set(Number(this.route.snapshot.paramMap.get('sectionId')) || null);
+    this.requestedTab = this.route.snapshot.queryParamMap.get('tab');
     this.loadCourseThumbnail();
     this.loadSections();
     this.loadProgress();
@@ -422,9 +425,18 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
       });
   }
 
+  /** ?tab=mm-12 from Course Preview: the item to open first. */
+  private requestedTab: string | null = null;
+  /** The running tab request: cancelled when another section is clicked, so a late answer can't win. */
+  private tabsRequest?: Subscription;
+
   /** Tabs = only what was added to this section, in the same order as the Organize screen list. */
   private loadTabs(): void {
     const sectionId = this.selectedSectionId();
+    this.tabsRequest?.unsubscribe();
+    // never show the previous section's items under the new section
+    this.tabs.set([]);
+    this.activeTabKey.set('');
     if (sectionId === null) {
       this.tabs.set([]);
       this.activeTabKey.set('');
@@ -432,7 +444,7 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
       return;
     }
     this.loading.set(true);
-    forkJoin({
+    this.tabsRequest = forkJoin({
       ebooks: this.ebookService
         .list(this.courseId, sectionId)
         .pipe(catchError(() => of([] as EbookSummary[]))),
@@ -479,7 +491,9 @@ export class CourseContentViewer implements OnInit, AfterViewInit {
         ];
         // Same order as the Organize screen: Ebook / Multimedia rows (default ebooks first, or the dragged order), then question banks last.
         this.tabs.set(items);
-        this.activeTabKey.set(items[0]?.key ?? '');
+        const requested = items.find(t => t.key === this.requestedTab);
+        this.requestedTab = null;
+        this.activeTabKey.set((requested ?? items[0])?.key ?? '');
         this.loading.set(false);
         this.prefetchDocx(items);
       });

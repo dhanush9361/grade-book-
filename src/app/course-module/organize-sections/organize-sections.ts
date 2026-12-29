@@ -22,7 +22,7 @@ import {
   Section,
   SectionApiError,
   SectionManagementService,
-} from '../../services/Section management.service';
+} from '../../services/Section-management.service';
 import { MultimediaUpload } from '../pop-modals/multimedia-upload/multimedia-upload';
 import { EbookImportService } from '../ebook/ebook-import';
 import { EbookSummary } from '../ebook/ebook-api.model';

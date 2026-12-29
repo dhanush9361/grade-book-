@@ -625,6 +625,15 @@ export class CourseManagement {
     return 'bg-slate-500';
   }
  
+  /** Card click: managers and enrolled learners open the course; others are told to enroll first. */
+  openOverview(course: Course): void {
+    if (this.canManage() || course.enrolled) {
+      this.startCourse(course);
+    } else {
+      this.permissionError.set('Enroll in this course to view its content.');
+    }
+  }
+
   /** "Start course" on an ENROLLED learner's card: opens the course (sections -> content viewer). */
   startCourse(course: Course): void {
     try {

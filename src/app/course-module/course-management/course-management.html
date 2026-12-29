@@ -126,9 +126,17 @@
       } @else {
         <div class="grid grid-cols-1 gap-7 md:grid-cols-2 xl:grid-cols-3">
           @for (course of filteredCourses(); track course.id) {
-            <!-- pb-9 leaves room for the action bar that peeks out under the card -->
-            <div class="relative pb-9">
-            <article class="group relative z-10 h-64 rounded-2xl text-white shadow-lg">
+            <!-- learners get pb-9 for the action bar that peeks out under the card -->
+            <div class="relative" [class.pb-9]="!canManage()">
+            <!-- Card click (anywhere except the buttons) -> opens the Course Overview design -->
+            <article
+              class="group relative z-10 h-64 cursor-pointer rounded-2xl text-white shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-[#61b7c5]/60"
+              role="link"
+              tabindex="0"
+              [attr.aria-label]="'Open overview of ' + course.name"
+              (click)="!$any($event.target).closest('button') && openOverview(course)"
+              (keydown.enter)="$event.target === $event.currentTarget && openOverview(course)"
+            >
               <!-- clipping wrapper: keeps image zoom inside the rounded card -->
               <div class="absolute inset-0 overflow-hidden rounded-2xl bg-neutral-800">
                 @if (cardThumbnail(course)) {
@@ -241,29 +249,18 @@
                   }
                 </div>
               }
-              <!-- info panel -->
-              <div class="absolute inset-x-0 bottom-0 rounded-b-2xl bg-black/45 px-4 pb-3 pt-3 backdrop-blur-[2px]">
+              <!-- glass info panel (mockup style) -->
+                           <div class="absolute inset-x-0 bottom-0 rounded-b-2xl border-t border-white/30 bg-gradient-to-br via-black/30 via-black/30 to-black/50 px-4 pb-3 pt-3 shadow-lg backdrop-blur-md">
                 @if (cardThumbnail(course)) {
-                  <h2 class="text-sm font-medium">{{ course.name }}</h2>
+                  <h2 class="text-lg font-medium leading-tight">{{ course.name }}</h2>
                 }
                 @if (course.description) {
                   <p class="mt-1 line-clamp-2 text-[9px] leading-snug text-neutral-200">{{ course.description }}</p>
                 }
                 <div class="mt-3 flex items-end gap-2">
-                  <dl class="grid min-w-0 flex-1 grid-cols-3 gap-1.5">
-                    <div><dt class="text-[10px]">Category</dt><dd class="mt-1 truncate text-[9px]">{{ course.categoryName }}</dd></div>
-                    <div>
-                      <dt class="text-[10px]">Course Level</dt>
-                      <dd class="mt-1 flex items-center gap-1 text-[9px]">
-                        <span class="truncate">{{ levelLabel(course.level) }}</span>
-                        <span class="flex shrink-0 gap-0.5" aria-hidden="true">
-                          @for (dot of [1, 2, 3]; track dot) {
-                            <i class="block h-1 w-2 rounded-full" [class]="dot <= levelDots(course.level) ? 'bg-green-500' : 'bg-white'"></i>
-                          }
-                        </span>
-                      </dd>
-                    </div>
-                    <div>
+                  <dl class="grid min-w-0 flex-1 grid-cols-[5.5rem_minmax(0,1fr)] gap-3">
+                    <div class="min-w-0"><dt class="text-[10px]">Category</dt><dd class="mt-1 truncate text-[9px]">{{ course.categoryName }}</dd></div>
+                    <div class="min-w-0">
                       <dt class="text-[10px]">Instructor</dt>
                       <dd class="mt-1 flex items-center gap-1 text-[9px]">
                         <svg class="size-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
@@ -277,12 +274,11 @@
               </div>
             </article>
 
-            <!-- Action bar under the card: View (admin) | Enroll | Start Course + Unenroll | Completed (learner) -->
+            @if (!canManage()) {
+            <!-- Action bar under the card (learners only): Enroll | Start Course + Unenroll | Completed (learner) -->
             <div class="absolute inset-x-0 bottom-0 z-0 flex h-[4.5rem] items-end rounded-2xl text-[11px] font-medium text-white" [ngClass]="cardBarClass(course)">
               <div class="flex h-9 w-full items-center">
-                @if (canManage()) {
-                  <button type="button" class="h-9 flex-1 cursor-pointer rounded-b-2xl outline-none transition hover:bg-black/10 focus-visible:bg-black/10" (click)="openViewModal(course)" [attr.aria-label]="'View ' + course.name">View</button>
-                } @else if (isCompleted(course)) {
+                @if (isCompleted(course)) {
                   <button type="button" class="h-9 flex-1 cursor-pointer rounded-b-2xl outline-none transition hover:bg-black/10 focus-visible:bg-black/10" (click)="startCourse(course)" [attr.aria-label]="'Completed. Open ' + course.name">Completed</button>
                 } @else if (course.enrolled) {
                   <button type="button" class="h-9 flex-1 cursor-pointer rounded-bl-2xl outline-none transition hover:bg-black/10 focus-visible:bg-black/10" (click)="startCourse(course)" [attr.aria-label]="'Start course ' + course.name">Start Course</button>
@@ -298,6 +294,7 @@
                 }
               </div>
             </div>
+            }
             </div>
           }
         </div>

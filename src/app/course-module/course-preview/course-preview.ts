@@ -14,21 +14,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { Course } from '../course.model';
-import { Section, SectionManagementService } from '../../services/Section management.service';
+import { Section, SectionManagementService, SubSection } from '../../services/Section-management.service';
 import { CourseProgress, SectionProgressService, SectionProgressStatus } from '../../services/section-progress.service';
+import { activityOrderKey, applyActivityOrder, readActivityOrder } from '../activity-order';
 
 type ViewMode = 'desktop' | 'tablet' | 'mobile';
 
 /** Extra space below the root (px). The root has pb-5 (20px), same as Course List; raise this only if the admin layout adds its own bottom padding. */
 const BOTTOM_GAP = 0;
 const MIN_HEIGHT = 520;
-/** Up to this many modules fit without scrolling; more than this scroll inside the list. */
-const MAX_VISIBLE_MODULES = 8;
-const ROW_GAP = 12; // gap-3
-/** Row height limits (px). Raise ROW_MAX for taller sections. */
-const ROW_MIN = 45;
-const ROW_MAX = 60;
 const DESKTOP_MIN_WIDTH = 1024;
+/** Circumference of the progress ring (circle r = 9.5). */
+const RING_LENGTH = 2 * Math.PI * 9.5;
 
 const GENERIC_ERROR = 'Unable to load the course sections. Please try again.';
 
@@ -50,11 +47,21 @@ export class CoursePreview implements OnInit, AfterViewInit {
 
   readonly course = signal<Course | null>(null);
   readonly sections = signal<Section[]>([]);
-  /** Learner progress (null / tracked = false for admins and instructors: no rings). */
+  /** Learner progress (null / tracked = false for admins and instructors: no progress shown). */
   readonly progress = signal<CourseProgress | null>(null);
   readonly showProgress = computed(() => this.progress()?.tracked === true);
   readonly loading = signal(false);
   readonly error = signal('');
+
+  /** Open module id. undefined = automatic (current module), null = all closed. */
+  private readonly expandedId = signal<Section['id'] | null | undefined>(undefined);
+
+  /** Module opened by default: the one in progress, else the first one that has sub modules. */
+  private readonly defaultExpandedId = computed(() => {
+    const withSubs = this.sections().filter(s => this.subSectionsOf(s).length && !this.isLocked(s));
+    const current = withSubs.find(s => this.percentOf(s) > 0 && this.percentOf(s) < 100);
+    return (current ?? withSubs[0])?.id ?? null;
+  });
 
   // toolbar state
   readonly readingMode = signal(false);
@@ -66,13 +73,6 @@ export class CoursePreview implements OnInit, AfterViewInit {
 
   /** Page background colour of the admin layout (so the toolbar notch blends in). */
   readonly pageBg = signal('#f6f6f6');
-
-  /** Row height: shrinks so MAX_VISIBLE_MODULES rows fit the list area (ROW_MIN - ROW_MAX). */
-  readonly rowHeight = computed(() =>
-    this.fitHeight() === null
-      ? `${ROW_MAX}px`
-      : `clamp(${ROW_MIN}px, calc((100cqh - ${ROW_GAP * (MAX_VISIBLE_MODULES - 1)}px) / ${MAX_VISIBLE_MODULES}), ${ROW_MAX}px)`,
-  );
 
   readonly stacked = computed(() => this.viewMode() !== 'desktop');
   readonly moduleCount = computed(() => this.sections().length.toString().padStart(2, '0'));
@@ -148,7 +148,7 @@ export class CoursePreview implements OnInit, AfterViewInit {
     this.loading.set(true);
     this.error.set('');
     this.sectionService
-      .getSections(course.id)
+      .getSections(course.id, true)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: list => {
@@ -163,7 +163,7 @@ export class CoursePreview implements OnInit, AfterViewInit {
       });
   }
 
-  /** Rings are a nice-to-have: if this call fails the module list still works, just without rings. */
+  /** Rings are a nice-to-have: if this call fails the module list still works. */
   private loadProgress(): void {
     const course = this.course();
     if (!course) return;
@@ -175,6 +175,36 @@ export class CoursePreview implements OnInit, AfterViewInit {
         error: () => this.progress.set(null),
       });
   }
+
+  // ---------- sub modules ----------
+
+  subSectionsOf(section: Section): SubSection[] {
+    const all = section.subSections ?? [];
+    // same order as the content viewer: e-books / multimedia (dragged order), then question banks
+    const content = applyActivityOrder(
+      all.filter(s => s.type !== 'QUIZ'),
+      s => activityOrderKey(s.type === 'EBOOK' ? 'Ebook' : 'Multimedia', s.id),
+      readActivityOrder(section.id),
+    );
+    return [...content, ...all.filter(s => s.type === 'QUIZ')];
+  }
+
+  /** 0-100 of one sub module (learners). */
+  subPercent(sub: SubSection): number {
+    return this.progress()?.items.find(i => i.itemType === sub.type && i.itemId === sub.id)?.percent ?? 0;
+  }
+
+  isExpanded(section: Section): boolean {
+    const id = this.expandedId();
+    return (id === undefined ? this.defaultExpandedId() : id) === section.id;
+  }
+
+  toggleExpanded(section: Section, event: Event): void {
+    event.stopPropagation(); // don't open the module
+    this.expandedId.set(this.isExpanded(section) ? null : section.id);
+  }
+
+  // ---------- progress ----------
 
   /** NOT_STARTED when the learner has no row for this module yet. */
   statusOf(section: Section): SectionProgressStatus {
@@ -199,10 +229,9 @@ export class CoursePreview implements OnInit, AfterViewInit {
     return Math.max(0, Math.min(100, Math.round(value)));
   }
 
-  /** SVG stroke-dasharray that fills `percent` % of the ring (circle r = 10.5 -> length 65.97). */
+  /** SVG stroke-dasharray that fills `percent` % of the ring. */
   ringDash(section: Section): string {
-    const length = 2 * Math.PI * 10.5;
-    return `${((length * this.percentOf(section)) / 100).toFixed(2)} ${length.toFixed(2)}`;
+    return `${((RING_LENGTH * this.percentOf(section)) / 100).toFixed(2)} ${RING_LENGTH.toFixed(2)}`;
   }
 
   statusLabel(section: Section): string {
@@ -224,7 +253,7 @@ export class CoursePreview implements OnInit, AfterViewInit {
   // ---------- navigation ----------
 
   /** Clicking a module row opens the content viewer (E-Book / Multimedia / Question Banks) for that section. */
-  openSection(section: Section): void {
+  openSection(section: Section, sub?: SubSection): void {
     const course = this.course();
     if (!course || this.isLocked(section)) return;
     void this.router.navigate([
@@ -234,7 +263,7 @@ export class CoursePreview implements OnInit, AfterViewInit {
       'sections',
       section.id,
       'content',
-    ]);
+    ], { queryParams: sub ? { tab: `${{ EBOOK: 'eb', MULTIMEDIA: 'mm', QUIZ: 'qb' }[sub.type]}-${sub.id}` } : {} });
   }
 
   // ---------- display helpers (same logic as Organize) ----------
@@ -245,20 +274,6 @@ export class CoursePreview implements OnInit, AfterViewInit {
     return /^https?:\/\//i.test(raw)
       ? raw
       : `${environment.apiBaseUrl}${raw.startsWith('/') ? '' : '/'}${raw}`;
-  }
-
-  levelLabel(level: unknown): string {
-    if (typeof level !== 'string' || !level) return '';
-    const text = level.replace(/_/g, ' ').toLowerCase();
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  }
-
-  /** Beginner = 1 green dot, Intermediate = 2, Advanced = 3. */
-  levelDots(level: unknown): number {
-    const value = typeof level === 'string' ? level.toLowerCase() : '';
-    if (value.includes('advanced')) return 3;
-    if (value.includes('intermediate')) return 2;
-    return value ? 1 : 0;
   }
 
   instructorInitial(): string {
