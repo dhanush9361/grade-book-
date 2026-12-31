@@ -1,6 +1,6 @@
 import { AccessRequirement, AuthService, FEATURE, MENU } from '../services/auth';
 
-export type MenuIcon = 'dashboard' | 'role' | 'course' | 'report' | 'certificate' | 'subscription' | 'users';
+export type MenuIcon = 'dashboard' | 'role' | 'course' | 'report' | 'certificate' | 'subscription' | 'users' | 'grading' | 'support';
 
 
 export type MenuAccess =
@@ -80,6 +80,24 @@ export const ADMIN_MENU: readonly AdminMenuItem[] = [
     access: { type: 'menu', categoryId: MENU.COURSE },
   },
   {
+    id: 'technical-support',
+    label: 'Support',
+    title: 'Technical Support',
+    route: 'technical-support',
+    icon: 'support',
+    // Learners only ('learnerHome' = visible when the user is a learner).
+    access: { type: 'learnerHome' },
+  },
+  {
+    id: 'grading-results',
+    label: 'Grading',
+    title: 'Grading & Results',
+    route: 'grading-results',
+    icon: 'grading',
+    // Admin and Instructor only (same rule as Reports).
+    access: { type: 'feature', anyOf: COURSE_ACCESS },
+  },
+  {
     id: 'report',
     label: 'Report',
     title: 'Reports',
@@ -105,7 +123,7 @@ export function isMenuVisible(item: AdminMenuItem, auth: AuthService): boolean {
       return auth.isCompanyAdmin();
     case 'menu':
       return auth.hasMenu(item.access.categoryId);
-      case 'feature':
+    case 'feature':
       return !auth.isLearner() && auth.canAny(item.access.anyOf);
   }
 }

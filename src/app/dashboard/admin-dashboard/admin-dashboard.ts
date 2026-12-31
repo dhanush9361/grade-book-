@@ -240,7 +240,6 @@ goBack(): void { this.location.back(); }
     if (isOrganizeRoute || /^\/admin-dashboard\/courses\/?$/.test(path)) {
       if (isOrganizeRoute || params.has('organize')) {
         return [
-          { label: 'Content Management', link: null, plain: true },
           { label: 'Course List', link: courseList, plain: true },
           { label: 'Organize Modules', link: null, plain: true },
         ];
@@ -261,7 +260,7 @@ goBack(): void { this.location.back(); }
     }
 
     // Course Preview (/courses/:courseId/preview) and its content page (/courses/:courseId/sections/:sectionId/content)
-    // Flow: Content Management > Course List > Organize Modules > Course Preview
+    // Flow: Course List > Organize Modules > Course Preview
     const previewMatch =
       /^\/admin-dashboard\/courses\/(\d+)\/preview\/?$/.exec(path) ??
       /^\/admin-dashboard\/courses\/(\d+)\/sections\/\d+\/content\/?$/.exec(path);
@@ -284,7 +283,7 @@ goBack(): void { this.location.back(); }
 }
 
     // Learner "Attempt Quiz" (/courses/:courseId/sections/:sectionId/question-banks/:bankId/attempt)
-    // Flow: Content Management > Course List > Course Preview > Quiz
+    // Flow: Course List > Course Preview > Quiz
     const quizMatch = /^\/admin-dashboard\/courses\/(\d+)\/sections\/\d+\/question-banks\/\d+\/attempt\/?$/.exec(path);
     if (quizMatch) {
       return [
@@ -295,11 +294,10 @@ goBack(): void { this.location.back(); }
     }
 
     // Ebook editor (/courses/:courseId/sections/:sectionId/ebook, or .../ebook/:ebookId to edit a saved one)
-    // Flow: Content Management > Course List > Organize Modules > E-Book > Blank E-Book (new) / Edit E-Book (saved)
+    // Flow: Course List > Organize Modules > E-Book > Blank E-Book (new) / Edit E-Book (saved)
     const ebookMatch = /^\/admin-dashboard\/courses\/(\d+)\/sections\/\d+\/ebook(\/\d+)?\/?$/.exec(path);
     if (ebookMatch) {
       return [
-        { label: 'Content Management', link: null, plain: true },
         { label: 'Course List', link: courseList, plain: true },
         { label: 'Organize Modules', link: courseList, queryParams: { organize: ebookMatch[1] }, plain: true },
         { label: 'E-Book', link: null, plain: true },
@@ -308,11 +306,10 @@ goBack(): void { this.location.back(); }
     }
 
     // Course Certificate (/courses/:courseId/certificate) - Organize Modules > Add Activity > Certificate
-    // Flow: Content Management > Course List > Organize Modules > Certificate
+    // Flow: Course List > Organize Modules > Certificate
     const certificateMatch = /^\/admin-dashboard\/courses\/(\d+)\/certificate\/?$/.exec(path);
     if (certificateMatch) {
       return [
-        { label: 'Content Management', link: null, plain: true },
         { label: 'Course List', link: courseList, plain: true },
         { label: 'Organize Modules', link: courseList, queryParams: { organize: certificateMatch[1] }, plain: true },
         { label: 'Certificate', link: null, plain: true },
@@ -320,13 +317,12 @@ goBack(): void { this.location.back(); }
     }
 
     // Question Bank page (any route under /admin-dashboard that contains "question-bank" / "questionbank").
-    // Flow: Content Management > Course List > Organize Modules > Question Bank
+    // Flow: Course List > Organize Modules > Question Bank
     if (/^\/admin-dashboard\/.*question-?bank/i.test(path)) {
       // Read courseId the same way the Question Bank page does: route param `courseId`, else ?courseId=.
       // (Reading the real route params works for ANY route shape, unlike parsing the URL text.)
       const courseId = this.findParam('courseId') ?? params.get('courseId');
       return [
-        { label: 'Content Management', link: null, plain: true },
         { label: 'Course List', link: courseList, plain: true },
         {
           label: 'Organize Modules',
@@ -341,7 +337,6 @@ goBack(): void { this.location.back(); }
     if (/^\/admin-dashboard\/role\/?$/.test(path)) {
       const step = this.rolePageState.step();
       const crumbs: Breadcrumb[] = [
-        { label: 'Content Management', link: null, plain: true },
         {
           label: 'Role List',
           link: null,

@@ -122,8 +122,8 @@
           }
         </div>
 
-        <!-- Time Zone (custom dropdown with city name search) -->
-        <div class="relative col-span-2" (click)="$event.stopPropagation()">
+        <!-- Time Zone (custom dropdown with city / zone name search) -->
+        <div class="relative col-span-2" (click)="$event.stopPropagation()" (focusout)="onDropdownFocusOut($event)">
           <button
             type="button"
             id="timeZone"
@@ -145,8 +145,8 @@
                   id="timeZone-search"
                   type="text"
                   autocomplete="off"
-                  placeholder="Search by city name"
-                  aria-label="Search time zone by city name"
+                  placeholder="Search by city or zone name"
+                  aria-label="Search time zone by city or zone name"
                   class="h-8 w-full rounded-md bg-[#f4f4f4] px-3 text-[13px] text-[#353a3d] outline-none focus:ring-2 focus:ring-[#54b4c3]/40"
                   [value]="dropdownSearch()"
                   (input)="onSearchInput($event)"
@@ -535,5 +535,19 @@
       </div>
     </aside>
   </form>
+
+   <!-- Unsaved changes popup -->
+  @if (leaveDialogOpen()) {
+    <div class="fixed inset-0 z-[80] flex items-center justify-center bg-black/25 px-4 backdrop-blur-[6px]">
+      <div class="w-full max-w-[430px] rounded-2xl bg-white p-7 text-left shadow-2xl" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" aria-describedby="leave-text">
+        <h2 id="leave-title" class="text-xl font-bold leading-7 text-black">Discard changes?</h2>
+        <p id="leave-text" class="mt-2 text-sm leading-5 text-[#737373]">Your profile will not be saved and the details you changed will be lost.</p>
+        <div class="mt-6 flex flex-wrap justify-end gap-3">
+          <button id="leave-stay" type="button" (click)="answerLeave(false)" class="h-9 cursor-pointer rounded-lg bg-[#f4f4f5] px-4 text-sm font-medium text-[#3f3f46] transition hover:bg-[#e9e9eb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#267a89]">Keep editing</button>
+          <button type="button" (click)="answerLeave(true)" class="h-9 cursor-pointer rounded-lg bg-[#ff4747] px-4 text-sm font-medium text-white transition hover:bg-[#ed3a3a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff4747]">Discard changes</button>
+        </div>
+      </div>
+    </div>
+  }
 </section>
 </main>

@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, CanDeactivateFn, Router } from '@angular/router';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -198,7 +198,7 @@ const POSTAL_RULES: Readonly<Record<string, { pattern: RegExp; example: string }
 };
 const GENERIC_POSTAL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 -]*$/;
 
-/* ---- Time zones: shown as "(UTC+05:30) Chennai, Kolkata", stored as the IANA id (Asia/Kolkata) ---- */
+/* ---- Time zones: shown as "(UTC+05:30) Asia/Kolkata", stored as the IANA id (Asia/Kolkata) ---- */
 
 interface TimeZoneOption {
   value: string;
@@ -218,22 +218,19 @@ interface TimeZoneRow {
 }
 
 /** Old IANA names that browsers may still return -> the current name we store. */
-const TIME_ZONE_ALIASES: Readonly<Record<string, string>> = { 'Asia/Calcutta': 'Asia/Kolkata' };
-
-/** Friendly place text where the plain city name is not enough. */
-const TIME_ZONE_PLACE_OVERRIDES: Readonly<Record<string, string>> = {
-  'Asia/Kolkata': 'Chennai, Kolkata',
+const TIME_ZONE_ALIASES: Readonly<Record<string, string>> = {
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Europe/Kiev': 'Europe/Kyiv',
 };
 
-/**
- * Well-known cities that do not have their own IANA id but use the given zone,
- * so the city search can find them (e.g. typing "New Delhi" finds Asia/Kolkata).
- * Only city names belong here - no countries, abbreviations or offsets.
- */
+/** Well-known cities without their own IANA id, so the search can find them. */
 const TIME_ZONE_EXTRA_CITIES: Readonly<Record<string, readonly string[]>> = {
   'Asia/Kolkata': [
-    'New Delhi', 'Delhi', 'Mumbai', 'Bengaluru', 'Bangalore', 'Hyderabad', 'Pune', 'Ahmedabad',
-    'Coimbatore', 'Madurai', 'Calcutta',
+    'Chennai', 'New Delhi', 'Delhi', 'Mumbai', 'Bengaluru', 'Bangalore', 'Hyderabad', 'Pune',
+    'Ahmedabad', 'Coimbatore', 'Madurai', 'Calcutta',
   ],
   'Asia/Dubai': ['Abu Dhabi', 'Sharjah'],
   'Asia/Shanghai': ['Beijing', 'Guangzhou', 'Shenzhen'],
@@ -267,34 +264,27 @@ function offsetOf(zone: string): { minutes: number; text: string } | null {
   }
 }
 
-/** City names for a zone: the place shown in its label (split on commas) + any extra well-known cities. */
-function citiesOf(zone: string, place: string): string[] {
-  // "UTC", "Etc/GMT+5" etc. are not cities.
-  if (!zone.includes('/') || zone.startsWith('Etc/')) return [];
-  const names = [
-    ...place.split(',').map((name) => name.trim()),
-    ...(TIME_ZONE_EXTRA_CITIES[zone] ?? []),
-  ].filter(Boolean);
-  return [...new Set(names)];
+function citiesOf(zone: string): string[] {
+  return [...(TIME_ZONE_EXTRA_CITIES[zone] ?? [])];
 }
 
 function buildTimeZoneOptions(): TimeZoneOption[] {
   const ids =
     typeof Intl.supportedValuesOf === 'function'
       ? Intl.supportedValuesOf('timeZone')
-      : ['Asia/Kolkata', 'UTC'];
+      : ['Asia/Kolkata'];
   const unique = new Set(ids.map((id) => TIME_ZONE_ALIASES[id] ?? id));
   unique.add('Asia/Kolkata');
+  unique.add('UTC');
 
   return [...unique]
     .map((value) => {
       const offset = offsetOf(value);
-      const place = TIME_ZONE_PLACE_OVERRIDES[value] ?? (value.split('/').pop() ?? value).replaceAll('_', ' ');
       const offsetPrefix = offset ? `(UTC${offset.text})` : '';
-      const label = offsetPrefix ? `${offsetPrefix} ${place}` : place;
-      return { value, label, offsetPrefix, cities: citiesOf(value, place), minutes: offset?.minutes ?? 0 };
+      const label = `${offsetPrefix} ${value.replaceAll('_', ' ')}`.trim();
+      return { value, label, offsetPrefix, cities: citiesOf(value), minutes: offset?.minutes ?? 0 };
     })
-    .sort((a, b) => a.minutes - b.minutes || a.label.localeCompare(b.label))
+    .sort((a, b) => a.minutes - b.minutes || a.value.localeCompare(b.value))
     .map(({ value, label, offsetPrefix, cities }) => ({ value, label, offsetPrefix, cities }));
 }
 
@@ -310,35 +300,17 @@ const ALL_TIME_ZONE_ROWS: TimeZoneRow[] = TIME_ZONE_OPTIONS.map((option) => ({
   label: option.label,
 }));
 
-/**
- * City search for the Time Zone dropdown: returns one row per city whose name contains the query.
- * Cities that start with the text come first, then cities where a later word starts with it,
- * then cities that only contain it; within each group the UTC-offset order is kept.
- */
+/** Time Zone search by zone name or city: one row per matching zone. */
 function searchTimeZonesByCity(options: readonly TimeZoneOption[], rawQuery: string): TimeZoneRow[] {
-  const query = rawQuery.replace(/[_\s]+/g, ' ').trim();
+  const normalize = (text: string) => text.toLowerCase().replace(/[_\s]+/g, ' ').trim();
+  const query = normalize(rawQuery);
   if (!query) return ALL_TIME_ZONE_ROWS;
 
-  const matches: { rank: number; order: number; row: TimeZoneRow }[] = [];
-  options.forEach((option, order) => {
-    for (const city of option.cities) {
-      const text = city.toLowerCase();
-      const at = text.indexOf(query);
-      if (at < 0) continue;
-      const rank = at === 0 ? 0 : text.split(/[\s-]+/).some((word) => word.startsWith(query)) ? 1 : 2;
-      matches.push({
-        rank,
-        order,
-        row: {
-          key: `${option.value}|${city}`,
-          value: option.value,
-          label: option.offsetPrefix ? `${option.offsetPrefix} ${city}` : city,
-        },
-      });
-    }
+  return options.flatMap(({ value, label, cities }) => {
+    if (normalize(label).includes(query)) return [{ key: value, value, label }];
+    const city = cities.find((name) => normalize(name).includes(query));
+    return city ? [{ key: value, value, label: `${label} (${city})` }] : [];
   });
-
-  return matches.sort((a, b) => a.rank - b.rank || a.order - b.order).map((match) => match.row);
 }
 
 /** Search helper: names that start with the text come first, then names that only contain it. */
@@ -467,6 +439,9 @@ const safeServerMessage = (error: HttpErrorResponse, fallback: string): string =
 /* -------------------------------------------------------------------------- */
 /*  Component                                                                 */
 /* -------------------------------------------------------------------------- */
+
+/** Route guard: asks before leaving the screen (inside the app) with unsaved changes. */
+export const unsavedChangesGuard: CanDeactivateFn<EditProfile> = (component) => component.canLeave();
 
 @Component({
   selector: 'app-edit-profile',
@@ -738,7 +713,45 @@ export class EditProfile implements OnInit {
 
   @HostListener('document:keydown.escape')
   protected closeDropdownsOnEscape(): void {
+    if (this.leaveDialogOpen()) this.answerLeave(false);
     this.closeAllDropdowns();
+  }
+
+  /** Tab out of the Time Zone dropdown: close it and keep the previous value. */
+  protected onDropdownFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next && !(event.currentTarget as HTMLElement).contains(next)) this.closeAllDropdowns();
+  }
+
+  /** Browser warning when the tab is closed or refreshed with unsaved changes. */
+  @HostListener('window:beforeunload', ['$event'])
+  protected warnUnsavedChanges(event: BeforeUnloadEvent): void {
+    if (!this.hasChanges()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  }
+
+  /** True once Cancel is clicked: the user has already chosen to discard. */
+  private cancelled = false;
+  protected readonly leaveDialogOpen = signal(false);
+  private leaveResolver: ((leave: boolean) => void) | null = null;
+
+  canLeave(): boolean | Promise<boolean> {
+    // No prompt after Cancel, after logout, or when nothing has changed.
+    if (this.cancelled || !this.auth.user() || !this.hasChanges()) return true;
+
+    this.answerLeave(false); // a second navigation replaces an unanswered one
+    this.closeAllDropdowns();
+    this.leaveDialogOpen.set(true);
+    afterNextRender(() => document.getElementById('leave-stay')?.focus(), { injector: this.injector });
+    return new Promise<boolean>((resolve) => (this.leaveResolver = resolve));
+  }
+
+  /** Stay (false) / Leave (true) buttons of the unsaved-changes popup. */
+  protected answerLeave(leave: boolean): void {
+    this.leaveDialogOpen.set(false);
+    this.leaveResolver?.(leave);
+    this.leaveResolver = null;
   }
 
   private closeAllDropdowns(): void {
@@ -773,7 +786,7 @@ export class EditProfile implements OnInit {
     if (name === 'state') this.onStateChanged();
   }
 
-  /** Time zone shown as "(UTC+05:30) Chennai, Kolkata"; the stored value stays the IANA id. */
+  /** Time zone shown as "(UTC+05:30) Asia/Kolkata"; the stored value stays the IANA id. */
   protected timeZoneLabel(value: string): string {
     return TIME_ZONE_LABELS.get(value) ?? value.replaceAll('_', ' ');
   }
@@ -1213,6 +1226,7 @@ export class EditProfile implements OnInit {
   }
 
   protected cancel(): void {
+    this.cancelled = true;
     this.serverErrors.set({});
     this.saveError.set('');
     this.saveSuccess.set('');

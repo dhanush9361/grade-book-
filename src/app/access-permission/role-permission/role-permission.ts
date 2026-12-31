@@ -26,7 +26,7 @@ export class RolePermission {
 
   readonly role = input<Role | null>(null);
   readonly permissions = input.required<PermissionRow[]>();
-  /** Categories whose category switch (left menu) is ON. Independent of the row switches below. */
+  /** Categories whose category switch (left menu) is ON. */
   readonly enabledCategories = input<ReadonlySet<string>>(new Set());
   readonly actions = input<PermissionAction[]>(['create', 'read', 'update', 'delete']);
   readonly isEditing = input(false);
@@ -77,12 +77,26 @@ export class RolePermission {
     this.togglePermission.emit({ rowIndex, action });
   }
 
+  /** Heading switch: also turns every allowed switch below it ON / OFF. */
   onToggleCategory(categoryId: string): void {
     if (!this.isAdmin()) return;
+    const turnOn = !this.isCategoryOn(categoryId);
+
+    // Collect first, then emit, so we work from the values before the click.
+    const changes: PermissionToggleEvent[] = [];
+    this.permissions().forEach((row, rowIndex) => {
+      if (row.categoryId !== categoryId || this.isToggleOnlyCategory(row.categoryName)) return;
+      for (const action of this.actions()) {
+        if (this.isAllowed(row, action) && !!row.values[action] !== turnOn) {
+          changes.push({ rowIndex, action });
+        }
+      }
+    });
+
     this.toggleCategory.emit(categoryId);
+    changes.forEach((change) => this.togglePermission.emit(change));
   }
 
-  /** The category switch is its own value (left menu); it does not depend on the row switches below it. */
   isCategoryOn(categoryId: string): boolean {
     return this.enabledCategories().has(categoryId);
   }

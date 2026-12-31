@@ -1,0 +1,268 @@
+<section class="min-h-full w-full bg-[#F5F5F5] px-4 py-4 font-['DM_Sans'] text-[#444444] lg:px-6">
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center gap-4">
+    <!-- Search -->
+    <label class="flex h-10 w-40 items-center gap-3 rounded-full bg-white px-5">
+      <svg class="h-4 w-4 shrink-0 text-[#777777]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+        <circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" stroke-linecap="round" />
+      </svg>
+      <input type="text" maxlength="100" placeholder="Search" aria-label="Search grades" [value]="search[activeTab]" (input)="onSearch($event)"
+        class="w-full min-w-0 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-[#999999] focus:ring-0" />
+    </label>
+
+    <!-- Filter (course) / Sort Learners (learner) -->
+    <div class="relative" #menu>
+      <button type="button" (click)="menuOpen = !menuOpen" [attr.aria-expanded]="menuOpen"
+        class="flex h-10 w-40 items-center justify-center gap-4 rounded-full bg-white text-sm font-medium">
+        <span class="flex items-center gap-2">
+          {{ activeTab === 'course' ? 'Filter' : 'Sort Learners' }}
+          <svg *ngIf="activeTab === 'course'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 6h18M6 12h12M9 18h6" />
+          </svg>
+        </span>
+        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
+
+      <div *ngIf="menuOpen" class="absolute left-0 top-12 z-30 max-h-80 w-64 overflow-y-auto rounded-2xl bg-white p-2 text-sm shadow-xl">
+        <ng-container *ngIf="activeTab === 'course'">
+          <div *ngFor="let f of filterFields">
+            <button type="button" (click)="openField = openField === f.key ? null : f.key"
+              class="flex w-full justify-between rounded-lg px-3 py-2 text-left font-medium hover:bg-[#F5F5F5]">
+              {{ f.label }} <span>{{ openField === f.key ? '−' : '+' }}</span>
+            </button>
+            <ng-container *ngIf="openField === f.key">
+              <button type="button" *ngFor="let v of valuesFor(f.key)" (click)="applyFilter(f.key, v)"
+                class="block w-full rounded-lg py-1.5 pl-6 pr-3 text-left hover:bg-[#F5F5F5]"
+                [ngClass]="{ 'text-[#42ACC0] font-semibold': filter?.field === f.key && filter?.value === v }">
+                {{ v }}
+              </button>
+            </ng-container>
+          </div>
+        </ng-container>
+
+        <ng-container *ngIf="activeTab === 'learner'">
+          <button type="button" *ngFor="let o of sortOptions" (click)="applySort(o.key)"
+            class="block w-full rounded-lg px-3 py-2 text-left hover:bg-[#F5F5F5]" [ngClass]="{ 'text-[#42ACC0] font-semibold': sort === o.key }">
+            {{ o.label }}
+          </button>
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 hover:bg-[#F5F5F5]">
+            <input type="checkbox" [checked]="includeUnenrolled" (change)="toggleUnenrolled()" class="accent-[#42ACC0]" />
+            Include Unenrolled Users
+          </label>
+        </ng-container>
+
+        <button type="button" (click)="clearCriteria()" class="mt-1 block w-full border-t border-[#EEEEEE] px-3 py-2 text-left text-[#999999]">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-4">
+    <button type="button" (click)="download('export')" [disabled]="!hasData || loading || !!error || !!busy"
+      class="h-10 rounded-full bg-white px-5 text-sm font-medium hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+      {{ busy === 'export' ? 'Exporting…' : 'Export Grades' }}
+    </button>
+    <button type="button" (click)="download('exportAll')" [disabled]="!hasData || loading || !!error || !!busy"
+      class="h-10 rounded-full bg-white px-7 text-sm font-medium hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+      {{ busy === 'exportAll' ? 'Exporting…' : 'Export Grades with All Attempts' }}
+    </button>
+    <button type="button" (click)="download('report')" [disabled]="!hasData || loading || !!error || !!busy"
+      class="h-10 rounded-full bg-white px-5 text-sm font-medium hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+      {{ busy === 'report' ? 'Generating…' : 'Generate Report' }}
+    </button>
+  </div>
+</div>
+
+  <div class="mt-8 grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[minmax(0,858fr)_minmax(300px,410fr)]">
+    <!-- Table card -->
+    <div class="flex min-w-0 flex-col rounded-2xl bg-white px-5 py-7 lg:px-9">
+      <div class="mb-7 flex gap-10" role="tablist">
+        <button type="button" role="tab" [attr.aria-selected]="activeTab === 'course'" (click)="changeTab('course')"
+          class="text-xl font-semibold transition-colors" [ngClass]="activeTab === 'course' ? 'text-[#444444]' : 'text-[#BDBDBD] hover:text-[#8A8A8A]'">
+          Course - Wise Grade
+        </button>
+        <button type="button" role="tab" [attr.aria-selected]="activeTab === 'learner'" (click)="changeTab('learner')"
+          class="text-xl font-semibold transition-colors" [ngClass]="activeTab === 'learner' ? 'text-[#444444]' : 'text-[#BDBDBD] hover:text-[#8A8A8A]'">
+          Learner - Wise Grade
+        </button>
+      </div>
+
+      <div *ngIf="error" class="flex flex-1 flex-col items-center justify-center gap-4 py-20 text-center" role="alert">
+        <p class="text-sm">{{ error }}</p>
+        <button type="button" (click)="load()" class="rounded-full bg-[#42ACC0] px-6 py-2 text-sm font-medium text-white">Retry</button>
+      </div>
+
+      <!-- sliding tabs, same as the prototype -->
+      <div *ngIf="!error" class="overflow-hidden">
+        <div class="flex items-start transition-transform duration-500 ease-in-out" [ngClass]="activeTab === 'learner' ? '-translate-x-full' : 'translate-x-0'">
+<div class="w-full shrink-0" [class.invisible]="activeTab !== 'course'">
+<div class="overflow-x-auto">
+  <table class="w-full min-w-[620px] border-collapse text-sm">
+    <thead>
+      <tr>
+        <th class="px-2 pb-9 font-medium text-left">Course Name</th>
+        <th class="px-2 pb-9 font-medium text-center">Assignment Name</th>
+        <th class="px-2 pb-9 font-medium text-center">Type</th>
+        <th class="px-2 pb-9 font-medium text-center">Course Code</th>
+        <th class="px-2 pb-9 font-medium text-center">Average Score</th>
+        <th class="w-16 px-2 pb-9 text-center font-medium">Preview</th>
+      </tr>
+    </thead>
+    <tbody *ngIf="!(loading && activeTab === 'course')">
+      <tr *ngFor="let row of visibleCourses" (click)="select('course', row.id)"
+        class="cursor-pointer transition-colors hover:bg-[#F8F8F8]" [ngClass]="{ 'bg-[#F5F5F5]': row.id === selectedCourseId }">
+        <td class="px-2 py-3 text-left">{{ row.courseName }}</td>
+        <td class="px-2 py-3 text-center">{{ row.assignmentName }}</td>
+        <td class="px-2 py-3 text-center">{{ row.type }}</td>
+        <td class="px-2 py-3 text-center">{{ row.courseCode }}</td>
+        <td class="px-2 py-3 text-center">{{ row.averageScore == null ? '-' : (row.averageScore | number: '1.0-1') + '%' }}</td>
+        <td class="px-2 text-center">
+          <button type="button" aria-label="Preview" (click)="$event.stopPropagation(); previewCourse(row)" [disabled]="previewLoadingId !== null"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#42ACC0] hover:bg-[#42ACC0]/10 disabled:opacity-40">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div *ngIf="(loading && activeTab === 'course')" class="space-y-4 py-3" aria-label="Loading">
+    <div *ngFor="let i of [1, 2, 3, 4, 5, 6]" class="h-6 animate-pulse rounded bg-[#F2F2F2]"></div>
+  </div>
+  <p *ngIf="!(loading && activeTab === 'course') && !visibleCourses.length" class="py-20 text-center text-sm text-[#999999]">No course grade data available.</p>
+</div>
+</div>
+<div class="w-full shrink-0" [class.invisible]="activeTab !== 'learner'">
+<div class="overflow-x-auto">
+  <table class="w-full min-w-[620px] border-collapse text-sm">
+    <thead>
+      <tr>
+        <th class="px-2 pb-9 font-medium text-left">Learner Name</th>
+        <th class="px-2 pb-9 font-medium text-center">Exams Taken</th>
+        <th class="px-2 pb-9 font-medium text-center">Assignments Done</th>
+        <th class="px-2 pb-9 font-medium text-center">Avg. Score</th>
+        <th class="px-2 pb-9 font-medium text-center">Certificates</th>
+        <th class="w-16 px-2 pb-9 text-center font-medium">Preview</th>
+      </tr>
+    </thead>
+    <tbody *ngIf="!(loading && activeTab === 'learner')">
+      <tr *ngFor="let row of visibleLearners" (click)="select('learner', row.id)"
+        class="cursor-pointer transition-colors hover:bg-[#F8F8F8]" [ngClass]="{ 'bg-[#F5F5F5]': row.id === selectedLearnerId }">
+        <td class="px-2 py-3 text-left">{{ row.learnerName }}</td>
+        <td class="px-2 py-3 text-center">{{ row.examsAttempted }}</td>
+        <td class="px-2 py-3 text-center">{{ row.assignmentsAttempted ?? '-' }}</td>
+        <td class="px-2 py-3 text-center">{{ row.averageScore == null ? '-' : (row.averageScore | number: '1.0-1') + '%' }}</td>
+        <td class="px-2 py-3 text-center">{{ row.certificatesIssued | number: '2.0-0' }}</td>
+        <td class="px-2 text-center">
+          <button type="button" aria-label="Preview" (click)="$event.stopPropagation(); previewLearner(row)" [disabled]="previewLoadingId !== null"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#42ACC0] hover:bg-[#42ACC0]/10 disabled:opacity-40">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div *ngIf="(loading && activeTab === 'learner')" class="space-y-4 py-3" aria-label="Loading">
+    <div *ngFor="let i of [1, 2, 3, 4, 5, 6]" class="h-6 animate-pulse rounded bg-[#F2F2F2]"></div>
+  </div>
+  <p *ngIf="!(loading && activeTab === 'learner') && !visibleLearners.length" class="py-20 text-center text-sm text-[#999999]">No learner grade data available.</p>
+</div>
+</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div>
+      <ng-container *ngTemplateOutlet="charts; context: { data: !error && hasData ? (activeTab === 'course' ? courseChart : learnerChart) : null }"></ng-container>
+    </div>
+  </div>
+
+<div *ngIf="popupOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" (click)="closePopup()">
+  <div class="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#F5F5F5] p-4" role="dialog" aria-modal="true" aria-label="Grade overview" (click)="$event.stopPropagation()">
+    <div class="mb-4 flex items-start justify-between gap-4 rounded-2xl bg-white p-5">
+      <dl class="grid flex-1 grid-cols-2 gap-3 text-sm">
+        <div *ngFor="let d of popupDetails">
+          <dt class="text-xs text-[#999999]">{{ d.label }}</dt>
+          <dd class="font-semibold">{{ d.value }}</dd>
+        </div>
+      </dl>
+      <button type="button" aria-label="Close" (click)="closePopup()" class="text-2xl leading-none text-[#999999] hover:text-[#444444]">&times;</button>
+    </div>
+
+    <div *ngIf="popupError" class="rounded-2xl bg-white p-8 text-center text-sm" role="alert">
+      <p>{{ popupError }}</p>
+      <button type="button" (click)="loadPopup()" class="mt-4 rounded-full bg-[#42ACC0] px-6 py-2 font-medium text-white">Retry</button>
+    </div>
+    <div *ngIf="!popupError && !popupChart" class="h-80 animate-pulse rounded-2xl bg-white" aria-label="Loading"></div>
+    <ng-container *ngIf="popupChart">
+      <ul *ngIf="popupChart.grades?.length" class="mb-4 space-y-2 rounded-2xl bg-white p-5 text-sm">
+        <li *ngFor="let g of popupChart.grades" class="flex justify-between gap-4">
+          <span>{{ g.courseName }} - {{ g.assignmentName }}</span>
+          <span class="shrink-0 font-medium">{{ g.points }}/{{ g.maxPoints }} ({{ g.percentage | number: '1.0-1' }}%)</span>
+        </li>
+      </ul>
+      <ng-container *ngTemplateOutlet="charts; context: { data: popupChart }"></ng-container>
+    </ng-container>
+  </div>
+</div>
+
+  <div *ngIf="toast" role="alert" class="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full bg-[#333333] px-6 py-3 text-sm text-white shadow-lg">
+    {{ toast }}
+  </div>
+</section>
+
+<!-- charts: used by the side panel and the popup -->
+<ng-template #charts let-data="data">
+<div class="flex h-full flex-col gap-4">
+  <div class="flex flex-1 flex-col items-center rounded-2xl bg-white px-8 py-6">
+    <ng-container *ngIf="data; else empty">
+      <div class="w-full max-w-[285px]">
+<svg viewBox="0 0 200 200" class="h-auto w-full" role="img" aria-label="Grade donut chart">
+  <ng-container *ngFor="let s of segments(data.donut)">
+    <svg:path [attr.d]="s.d" [attr.fill]="s.color" [attr.stroke]="s.color" stroke-width="16" stroke-linejoin="round">
+      <svg:title>{{ s.title }}</svg:title>
+    </svg:path>
+  </ng-container>
+</svg>
+</div>
+      <ul class="mt-6 w-full space-y-3">
+        <li *ngFor="let item of data.donut" class="flex items-center justify-between rounded-xl bg-[#F5F5F5] px-7 py-3 text-sm font-medium">
+          <span class="flex items-center gap-2.5">
+            <span class="h-2.5 w-2.5 rounded-full" [style.background]="item.color"></span>{{ item.label }}
+          </span>
+          <span>{{ item.display }}</span>
+        </li>
+      </ul>
+    </ng-container>
+  </div>
+
+  <div class="flex min-h-[268px] items-center justify-between gap-4 rounded-2xl bg-white px-8 py-6">
+    <ng-container *ngIf="data; else empty">
+      <div class="w-[193px] min-w-0">
+<svg viewBox="0 0 310 320" class="h-auto w-full" role="img" aria-label="Grade bubble chart">
+  <!-- the big centre bubble is painted last so it stays on top -->
+  <ng-container *ngFor="let i of [0, 2, 1]">
+    <ng-container *ngIf="data.bubbles[i] as item">
+      <svg:circle [attr.cx]="layout[i].cx" [attr.cy]="layout[i].cy" [attr.r]="layout[i].r" [attr.fill]="item.color" />
+      <svg:text [attr.x]="layout[i].tx" [attr.y]="layout[i].ty" text-anchor="middle" class="fill-white text-[23px] font-medium">{{ item.display }}</svg:text>
+    </ng-container>
+  </ng-container>
+</svg>
+</div>
+      <ul class="shrink-0 space-y-4 text-sm font-medium">
+        <!-- design order: Completed, In Progress, Not Attempted -->
+        <li *ngFor="let item of data.bubbles.length === 3 ? [data.bubbles[1], data.bubbles[0], data.bubbles[2]] : data.bubbles"
+          class="flex items-center gap-2.5">
+          <span class="h-2.5 w-2.5 rounded-full" [style.background]="item.color"></span>{{ item.label }}
+        </li>
+      </ul>
+    </ng-container>
+  </div>
+</div>
+
+</ng-template>
+
+<ng-template #empty>
+  <p class="m-auto py-10 text-sm text-[#999999]">No chart data available.</p>
+</ng-template>

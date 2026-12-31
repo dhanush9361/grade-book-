@@ -169,10 +169,11 @@
       <!-- Table -->
       @if (!loading() && filteredRows().length > 0) {
         <div class="h-full overflow-x-auto overflow-y-auto">
-          <table class="w-full min-w-[1900px] border-collapse text-left text-sm">
+          <table class="w-full min-w-[2000px] border-collapse text-left text-sm">
             <thead class="sticky top-0 z-10 bg-white">
               <tr class="h-[74px] border-b border-gray-100 text-[#373737]">
                 <th scope="col" class="min-w-[150px] px-9 font-medium">Learner</th>
+                <th scope="col" class="min-w-[100px] px-5 text-center font-medium">Preview</th>
                 <th scope="col" class="min-w-[125px] px-5 font-medium">Role</th>
                 <th scope="col" class="min-w-[160px] px-5 font-medium">Department</th>
                 <th scope="col" class="min-w-[200px] px-5 font-medium">Registration Date</th>
@@ -191,6 +192,14 @@
               @for (row of filteredRows(); track row.userId) {
                 <tr class="h-[49px] border-b border-gray-50 text-[#454545] transition hover:bg-[#f9fcfc]">
                   <td class="px-9"><span class="block max-w-[160px] truncate" [title]="row.learner">{{ row.learner }}</span></td>
+                  <td class="px-5 text-center">
+                    <button type="button"
+                      class="rounded-full bg-[#62bdcb] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#4eabb9]"
+                      [attr.aria-label]="'Preview ' + row.learner"
+                      (click)="previewLearner(row)">
+                      Preview
+                    </button>
+                  </td>
                   <td class="px-5">{{ row.role }}</td>
                   <td class="px-5">{{ row.department }}</td>
                   <td class="px-5">{{ row.registrationDate }}</td>
@@ -200,7 +209,7 @@
                   <td class="px-5 text-center">{{ row.incompleteCourses }}</td>
                   <td class="px-5 text-center">{{ row.enrolledCourses }}</td>
                   <td class="px-5 text-center">{{ row.assignedCourses }}</td>
-                  <td class="px-5 text-center">{{ row.averageScore }}</td>
+                  <td class="px-5 text-center">{{ row.averageScore === '—' ? 'N/A' : row.averageScore }}</td>
                   <td class="px-5 text-center">{{ row.studyTime }}</td>
                   <td class="px-5 text-center">{{ row.totalTimeOnPlatform }}</td>
                 </tr>
@@ -290,7 +299,7 @@
           <div class="rounded-xl bg-[#f7f9fa] p-4">
             <p class="text-xs text-gray-500">Average Score</p>
             <p class="mt-2 text-sm font-medium text-gray-800">
-              {{ learner.averageScore }}
+              {{ learner.averageScore === '—' ? 'N/A' : learner.averageScore }}
             </p>
           </div>
           <div class="rounded-xl bg-[#f7f9fa] p-4">

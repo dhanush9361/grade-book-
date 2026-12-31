@@ -12,6 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { ImageCroppedEvent, ImageCropperComponent } from 'ngx-image-cropper';
  
 import {
   Course,
@@ -32,7 +33,7 @@ type DropdownName = 'status'|'category' | 'instructor' | 'level'  ;
  */
 @Component({
   selector: 'app-create-course-modal',
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, ImageCropperComponent],
   templateUrl: './create-course-modal.html',
   styleUrl: './create-course-modal.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +74,10 @@ export class CreateCourseModal {
 
   /** NEW: name of the file the user just picked in this session. */
   readonly thumbnailFileName = signal<string | null>(null);
+
+  /** Image waiting to be cropped (crop popup is open while this is set). */
+  readonly cropFile = signal<File | null>(null);
+  readonly croppedBlob = signal<Blob | null>(null);
  
   /** Field List #1 error copy. */
   private readonly nameErrorMessages: Record<string, string> = {
@@ -189,11 +194,63 @@ export class CreateCourseModal {
 
   // ---------- thumbnail (file name chip) ----------
   /**
-   * NEW: file input change. The parent validates the file (type / size) synchronously inside
+   * File input change. JPG / PNG files open the crop popup first; anything else goes
+   * straight to the parent so its existing validation shows the error.
+   */
+  onThumbnailChange(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+
+    if (file && (file.type === 'image/jpeg' || file.type === 'image/png')) {
+      this.croppedBlob.set(null);
+      this.cropFile.set(file);
+      return;
+    }
+    this.sendThumbnail(event);
+  }
+
+  onImageCropped(event: ImageCroppedEvent): void {
+    this.croppedBlob.set(event.blob ?? null);
+  }
+
+  /** Puts the cropped image back into the file input, then sends it as before. */
+  applyCrop(): void {
+    const original = this.cropFile();
+    const blob = this.croppedBlob();
+    const input = this.thumbnailInput?.nativeElement;
+    if (!original || !blob || !input) return;
+
+    const data = new DataTransfer();
+    data.items.add(new File([blob], original.name, { type: original.type }));
+    input.files = data.files;
+
+    this.closeCropper();
+    this.sendThumbnail({ target: input, currentTarget: input } as unknown as Event);
+  }
+
+  cancelCrop(): void {
+    if (this.thumbnailInput) this.thumbnailInput.nativeElement.value = '';
+    this.closeCropper();
+  }
+
+  /** Crop could not read the image: let the parent validate the original file. */
+  onCropLoadFailed(): void {
+    const input = this.thumbnailInput?.nativeElement;
+    this.closeCropper();
+    if (input) this.sendThumbnail({ target: input, currentTarget: input } as unknown as Event);
+  }
+
+  private closeCropper(): void {
+    this.cropFile.set(null);
+    this.croppedBlob.set(null);
+  }
+
+  /**
+   * NEW: The parent validates the file (type / size) synchronously inside
    * the emit and clears the input when it is rejected, so reading `files` right after the
    * emit tells us whether the file was accepted.
    */
-  onThumbnailChange(event: Event): void {
+  private sendThumbnail(event: Event): void {
     const input = event.target as HTMLInputElement;
     this.thumbnailSelected.emit(event);
     this.thumbnailFileName.set(input.files?.[0]?.name ?? null);

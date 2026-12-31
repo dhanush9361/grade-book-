@@ -14,6 +14,7 @@ import {
 import { COURSE_ACCESS } from './config/admin-menu';
 import { FEATURE, MENU } from './services/auth';
 import type { SettingsMenu } from './profile/settings/settings-menu/settings-menu';
+import { unsavedChangesGuard } from './profile/edit-profile/edit-profile';
 
 // /vativa-home/services: opens the home page, then scrolls to the Our Services section.
 const scrollToServices: CanActivateFn = () => {
@@ -44,6 +45,12 @@ const sharedDashboardChildren: Routes = [
       ),
     title: 'Course Management',
   },
+{
+  path: 'grading-results',
+  loadComponent: () =>
+    import('./grading-results/grading-results').then(m => m.GradingResultsComponent),
+},
+
 
   // Learner pays for a paid course (same Payment page design, separate from Subscription payment)
   {
@@ -84,6 +91,7 @@ const sharedDashboardChildren: Routes = [
   {
     path: 'edit-profile',
     loadComponent: () => import('./profile/edit-profile/edit-profile').then((m) => m.EditProfile),
+    canDeactivate: [unsavedChangesGuard],
     title: 'Edit Profile',
   },
 
@@ -233,6 +241,7 @@ export const routes: Routes = [
         data: { profileScope: 'super-admin' },
         loadComponent: () =>
           import('./profile/edit-profile/edit-profile').then((m) => m.EditProfile),
+        canDeactivate: [unsavedChangesGuard],
         title: 'Edit Profile',
       },
       {
@@ -308,7 +317,15 @@ export const routes: Routes = [
           import('./profile/purchase-history/purchase-history').then((m) => m.PurchaseHistory),
         title: 'Purchase History',
       },
-
+      // Learner -> Technical Support (M10F1)
+      {
+        path: 'technical-support',
+        loadComponent: () =>
+          import('./dashboard/technical-support-learner/technical-support-learner').then(
+            (m) => m.TechnicalSupportComponent,
+          ),
+        title: 'Technical Support',
+      },
       // CHANGED: a page that is not for learners -> learner dashboard home
       { path: '**', redirectTo: 'home' },
     ],
@@ -359,6 +376,7 @@ export const routes: Routes = [
         canActivate: [featureGuard([FEATURE.USER_ALL, 'update'])],
         loadComponent: () =>
           import('./profile/edit-profile/edit-profile').then((m) => m.EditProfile),
+        canDeactivate: [unsavedChangesGuard],
         title: 'Edit Profile',
       },
 
